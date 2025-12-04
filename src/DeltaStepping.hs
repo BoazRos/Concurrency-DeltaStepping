@@ -103,8 +103,20 @@ initialise
     -> Node
     -> IO (Buckets, TentativeDistances)
 initialise graph delta source = do
-  undefined
+  let
+    (_, maxNode) = G.nodeRange graph
+    nodeCount   = G.noNodes graph
+    bucketCount = ceiling (fromIntegral maxNode + delta  / delta)
+   
+  firstBucket <- newIORef source
+  bucketArr <- V.replicate bucketCount Set.empty
+  distances <- S.replicate nodeCount (1/0) :: IO (S.MVector S.RealWorld Float)
 
+  let buckets = Buckets { firstBucket = firstBucket, bucketArray = bucketArr }
+  
+  _ <- relax buckets distances 0 (source, 0)
+
+  return (buckets, distances)
 
 -- Take a single step of the algorithm.
 -- That is, one iteration of the outer while loop.
@@ -132,9 +144,8 @@ step verbose threadCount graph delta buckets distances = do
 -- algorithm terminates.
 --
 allBucketsEmpty :: Buckets -> IO Bool
-allBucketsEmpty buckets = do
-  undefined
-
+allBucketsEmpty (Buckets _ bucketArr) = do
+  V.foldl' (\start bucket -> start && Set.null bucket) True bucketArr
 
 -- Return the index of the first non-empty bucket. Assumes that there is at
 -- least one non-empty bucket remaining.

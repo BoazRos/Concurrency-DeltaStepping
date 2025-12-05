@@ -39,7 +39,7 @@ import qualified Data.IntMap.Strict                                 as Map
 import qualified Data.IntSet                                        as Set
 import qualified Data.Vector.Mutable                                as V
 import qualified Data.Vector.Storable                               as S ( unsafeFreeze )
-import qualified Data.Vector.Storable.Mutable                       as S
+import qualified Data.Vector.Storable.Mutable                       as S 
 
 
 type Graph    = Gr String Distance  -- Graphs have nodes labelled with Strings and edges labelled with their distance
@@ -110,7 +110,7 @@ initialise graph delta source = do
    
   firstBucket <- newIORef source
   bucketArr <- V.replicate bucketCount Set.empty
-  distances <- S.replicate nodeCount (1/0) :: IO (S.MVector S.RealWorld Float)
+  distances <- S.replicate nodeCount infinity :: IO (S.MVector S.RealWorld Float)
 
   let buckets = Buckets { firstBucket = firstBucket, bucketArray = bucketArr }
   
@@ -151,9 +151,15 @@ allBucketsEmpty (Buckets _ bucketArr) = do
 -- least one non-empty bucket remaining.
 --
 findNextBucket :: Buckets -> IO Int
-findNextBucket buckets = do
-  undefined
+findNextBucket (Buckets _ bucketArr) = do 
+  findNextBucket' bucketArr 0
 
+findNextBucket' :: V.IOVector IntSet -> Int -> IO Int
+findNextBucket' vector i = do
+  bucket <- V.read vector i
+  if Set.null bucket 
+  then findNextBucket' vector (i+1)
+  else return i
 
 -- Create requests of (node, distance) pairs that fulfil the given predicate
 --
@@ -163,10 +169,16 @@ findRequests
     -> Graph
     -> IntSet
     -> TentativeDistances
-    -> IO (IntMap Distance)
+    -> IO (IntMap Distance)   
 findRequests threadCount p graph v' distances = do
-  undefined
-
+  
+  f <- S.read distances 4:: IO Distance
+  
+  let
+    newDistances = Map.empty 
+    --toDistance = (Set.map (\x -> S.read distances x) v') 
+    --filterd = filter p 
+  return newDistances 
 
 -- Execute requests for each of the given (node, distance) pairs
 --

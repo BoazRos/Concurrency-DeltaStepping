@@ -173,19 +173,29 @@ findRequests
 findRequests threadCount p graph v' distances = do
   let dict = Map.empty
   dictMVar <- newMVar (dict)
-  _ <- forkThreads threadCount (\_ -> findRequestsThread p graph v' distances dictMVar)
+  
+  _ <- forkThreads threadCount (\n -> findRequestsThread n threadCount p graph v' distances dictMVar)
   newDict <- readMVar dictMVar
   return newDict
 
-findRequestsThread :: (Distance -> Bool) -> Graph -> Int -> TentativeDistances -> MVar(IntMap Distance) -> IO ()
-findRequestsThread p graph node distances dictMVar = do
+findRequestsThread :: Int -> Int -> (Distance -> Bool) -> Graph -> IntSet -> TentativeDistances -> MVar(IntMap Distance) -> IO ()
+findRequestsThread i ths p graph v' distances dictMVar = do
   let
+    work  = searchRange v' i ths
+    workl = Set.toList work
+  loop workl p graph distances dictMVar
+  return ()
+
+loop :: [Node] -> (Distance -> Bool) ->  Graph -> TentativeDistances -> MVar(IntMap Distance) -> IO ()
+loop [] _ _ _ _ = return ()
+loop (node:nodes) p graph distances dictMVar = do
+  let 
     n = G.lneighbors graph node
     pn = filter (\(b, _) -> p b) n
   distance <- S.read distances node
 
   let  
-    mn = map (\(b, node) -> (node, distance + b)) pn
+    mn = map (\(b, node') -> (node', distance + b)) pn
     dictmn = Map.fromList mn
   
   dict <- takeMVar dictMVar
@@ -193,7 +203,20 @@ findRequestsThread p graph node distances dictMVar = do
   let unitedDict = Map.unionWith min dictmn dict
 
   putMVar dictMVar unitedDict
-  return ()
+  loop nodes p graph distances dictMVar
+
+
+searchRange :: IntSet -> Int -> Int -> IntSet
+searchRange v' n ths =
+  let s     = Set.size v'
+      dev   = s `div` ths
+      rest  = s `mod` ths
+      begin = n * dev + min n rest
+      end   = begin + dev - 1 + if n < rest then 1 else 0
+      l     = Set.toList v'
+  in
+    Set.fromList (drop (begin - 1) (take end l))
+
 
 -- Execute requests for each of the given (node, distance) pairs
 --

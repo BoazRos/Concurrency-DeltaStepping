@@ -181,7 +181,7 @@ findRequests threadCount p graph v' distances = do
 findRequestsThread :: Int -> Int -> (Distance -> Bool) -> Graph -> IntSet -> TentativeDistances -> MVar(IntMap Distance) -> IO ()
 findRequestsThread i ths p graph v' distances dictMVar = do
   let
-    work  = searchRange v' i ths
+    work  = searchRangeSet v' i ths
     workl = Set.toList work
   loop workl p graph distances dictMVar
   return ()
@@ -206,8 +206,8 @@ loop (node:nodes) p graph distances dictMVar = do
   loop nodes p graph distances dictMVar
 
 
-searchRange :: IntSet -> Int -> Int -> IntSet
-searchRange v' n ths =
+searchRangeSet :: IntSet -> Int -> Int -> IntSet
+searchRangeSet v' n ths =
   let s     = Set.size v'
       dev   = s `div` ths
       rest  = s `mod` ths
@@ -228,8 +228,12 @@ relaxRequests
     -> IntMap Distance
     -> IO ()
 relaxRequests threadCount buckets distances delta req = do
-  undefined
+  forkThreads threadCount (\n -> relaxRequestsThread n threadCount buckets distances delta req)
 
+relaxRequestsThread :: Int -> Int -> Buckets -> TentativeDistances -> Distance -> IntMap Distance -> IO ()
+relaxRequestsThread n threadCount buckets distances delta req = do
+  let work = Map.toList (searchRangeMap req n threadCount)
+  mapM_ (relax buckets distances delta) work
 
 -- Execute a single relaxation, moving the given node to the appropriate bucket
 -- as necessary
@@ -239,9 +243,35 @@ relax :: Buckets
       -> Distance
       -> (Node, Distance) -- (w, x) in the paper
       -> IO ()
-relax buckets distances delta (node, newDistance) = do
-  undefined
+relax (Buckets _ bucketArray) distances delta (node, newDistance) = do
+  oldDistance <- S.read distances node
+  when (newDistance < oldDistance) $ do
+    -- Remove node from old bucket 
+    let prevBucketIndex = floor (oldDistance / delta)
+    prevBucket <- V.read bucketArray prevBucketIndex
+    let newPrevBucket = Set.delete node prevBucket
+    _ <- V.write bucketArray prevBucketIndex newPrevBucket
+    
+    -- Put node in new bucket
+    let nextBucketIndex = floor (newDistance / delta)
+    nextBucket <- V.read bucketArray nextBucketIndex
+    let newNextBucket = Set.insert node nextBucket
+    _ <- V.write bucketArray nextBucketIndex newNextBucket
+    
+    -- Update distance 
+    S.write distances node newDistance
 
+
+searchRangeMap :: IntMap a -> Int -> Int -> IntMap a
+searchRangeMap v' n ths =
+  let s     = Map.size v'
+      dev   = s `div` ths
+      rest  = s `mod` ths
+      begin = n * dev + min n rest
+      end   = begin + dev - 1 + if n < rest then 1 else 0
+      l     = Map.toList v'
+  in
+      Map.fromList (drop (begin - 1) (take end l))
 
 -- -----------------------------------------------------------------------------
 -- Starting framework

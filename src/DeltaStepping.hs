@@ -77,10 +77,12 @@ deltaStepping verbose graph delta source = do
     -- The algorithm loops while there are still non-empty buckets
     loop = do
       done <- allBucketsEmpty buckets
+      --print done
       if done
       then return ()
       else do
         printVerbose verbose "result" graph delta buckets distances
+        --print "????????????//"
         step verbose threadCount graph delta buckets distances
         loop
   loop
@@ -129,8 +131,7 @@ initialise graph delta source = do
   -- For debugging purposes, you may want to place:
   --   printVerbose verbose "inner step" graph delta buckets distances
   -- in the inner loop.
-  -- req <- findRequests threadCount graph delta (Buckets _ bucketArr) distances
-  -- bucket <- V.read bucketArray
+
 step
     :: Bool
     -> Int
@@ -145,8 +146,11 @@ step verbose threadCount graph delta buckets@(Buckets startBucketRef _) distance
   
   let
     loop' i r' = do
+      printVerbose verbose "inner step" graph delta buckets distances -- Debug
       bucket <- readBucket buckets i 
       req <- findRequests threadCount ( <= delta) graph bucket distances
+      --print "!!!!!!!!!!!!!!!!!!!"
+      --print $ length req
       let newR = Set.union r' (Map.keysSet req)
       writeBucket buckets i Set.empty
       relaxRequests threadCount buckets distances delta req
@@ -161,7 +165,7 @@ step verbose threadCount graph delta buckets@(Buckets startBucketRef _) distance
 
 -- Once all buckets are empty, the tentative distances are finalised and the
 -- algorithm terminates.
---
+
 allBucketsEmpty :: Buckets -> IO Bool
 allBucketsEmpty (Buckets _ bucketArr) = do
   V.foldl' (\start bucket -> start && Set.null bucket) True bucketArr
@@ -274,7 +278,7 @@ relax buckets  distances delta (node, newDistance) = do
     
     -- Put node in new bucket
     let nextBucketIndex = floor (newDistance / delta)
-    nextBucket <- (readBucket buckets nextBucketIndex)
+    nextBucket <- readBucket buckets nextBucketIndex
     let newNextBucket = Set.insert node nextBucket
     _ <- writeBucket buckets nextBucketIndex newNextBucket
     

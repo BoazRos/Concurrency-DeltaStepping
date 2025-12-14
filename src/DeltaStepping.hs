@@ -39,7 +39,7 @@ import qualified Data.IntMap.Strict                                 as Map
 import qualified Data.IntSet                                        as Set
 import qualified Data.Vector.Mutable                                as V
 import qualified Data.Vector.Storable                               as S ( unsafeFreeze )
-import qualified Data.Vector.Storable.Mutable                       as S 
+import qualified Data.Vector.Storable.Mutable                       as S
 import qualified Control.Applicative as IntSet
 
 
@@ -77,12 +77,10 @@ deltaStepping verbose graph delta source = do
     -- The algorithm loops while there are still non-empty buckets
     loop = do
       done <- allBucketsEmpty buckets
-      --print done
       if done
       then return ()
       else do
         printVerbose verbose "result" graph delta buckets distances
-        --print "????????????//"
         step verbose threadCount graph delta buckets distances
         loop
   loop
@@ -109,15 +107,15 @@ initialise graph delta source = do
   let
     (_, maxNode) = G.nodeRange graph
     nodeCount   = G.noNodes graph
-    bucketCount = ceiling (fromIntegral maxNode + delta  / delta)
-   
-  firstBucket <- newIORef source
+    bucketCount = ceiling (fromIntegral maxNode + delta / delta)
+
+  firstBucket <- newIORef 0
   bucketArr <- V.replicate bucketCount Set.empty
   distances <- S.replicate nodeCount infinity :: IO (S.MVector S.RealWorld Float)
 
   let buckets = Buckets { firstBucket = firstBucket, bucketArray = bucketArr }
-  
-  _ <- relax buckets distances 0 (source, 0)
+
+  _ <- relax buckets distances delta (source, 0)
 
   return (buckets, distances)
 
@@ -143,23 +141,21 @@ step
 step verbose threadCount graph delta buckets@(Buckets startBucketRef _) distances = do
   startBucket <- readIORef startBucketRef
   let r = Set.empty
-  
+
   let
     loop' i r' = do
       printVerbose verbose "inner step" graph delta buckets distances -- Debug
-      bucket <- readBucket buckets i 
-      req <- findRequests threadCount ( <= delta) graph bucket distances
-      --print "!!!!!!!!!!!!!!!!!!!"
-      --print $ length req
+      bucket <- readBucket buckets i
+      req <- findRequests threadCount (<= delta) graph bucket distances   
       let newR = Set.union r' (Map.keysSet req)
       writeBucket buckets i Set.empty
       relaxRequests threadCount buckets distances delta req
-      
+
       bucket' <- readBucket buckets i
       unless (Set.null bucket') $ loop' i newR
 
   loop' startBucket r
-  req <- findRequests threadCount ( >= delta) graph r distances
+  req <- findRequests threadCount (>= delta) graph r distances
   relaxRequests threadCount buckets distances delta req
   writeIORef startBucketRef (startBucket + 1)
 
@@ -193,14 +189,14 @@ findRequests
     -> Graph
     -> IntSet
     -> TentativeDistances
-    -> IO (IntMap Distance)   
+    -> IO (IntMap Distance)
 findRequests threadCount p graph v' distances = do
   let dict = Map.empty
-  dictMVar <- newMVar (dict)
+  dictMVar <- newMVar dict
+  --_ <- forkThreads threadCount (\n -> findRequestsThread n threadCount p graph v' distances dictMVar)
   
-  _ <- forkThreads threadCount (\n -> findRequestsThread n threadCount p graph v' distances dictMVar)
-  newDict <- readMVar dictMVar
-  return newDict
+  loop (Set.toList v') p graph distances dictMVar
+  readMVar dictMVar
 
 findRequestsThread :: Int -> Int -> (Distance -> Bool) -> Graph -> IntSet -> TentativeDistances -> MVar(IntMap Distance) -> IO ()
 findRequestsThread i ths p graph v' distances dictMVar = do
@@ -213,17 +209,17 @@ findRequestsThread i ths p graph v' distances dictMVar = do
 loop :: [Node] -> (Distance -> Bool) ->  Graph -> TentativeDistances -> MVar(IntMap Distance) -> IO ()
 loop [] _ _ _ _ = return ()
 loop (node:nodes) p graph distances dictMVar = do
-  let 
+  let
     n = G.lneighbors graph node
     pn = filter (\(b, _) -> p b) n
   distance <- S.read distances node
 
-  let  
+  let
     mn = map (\(b, node') -> (node', distance + b)) pn
     dictmn = Map.fromList mn
-  
+
   dict <- takeMVar dictMVar
-  
+
   let unitedDict = Map.unionWith min dictmn dict
 
   putMVar dictMVar unitedDict
@@ -267,7 +263,7 @@ relax :: Buckets
       -> Distance
       -> (Node, Distance) -- (w, x) in the paper
       -> IO ()
-relax buckets  distances delta (node, newDistance) = do
+relax buckets distances delta (node, newDistance) = do
   oldDistance <- S.read distances node
   when (newDistance < oldDistance) $ do
     -- Remove node from old bucket 
@@ -275,13 +271,13 @@ relax buckets  distances delta (node, newDistance) = do
     prevBucket <- readBucket buckets prevBucketIndex
     let newPrevBucket = Set.delete node prevBucket
     _ <- writeBucket buckets prevBucketIndex newPrevBucket
-    
+
     -- Put node in new bucket
     let nextBucketIndex = floor (newDistance / delta)
     nextBucket <- readBucket buckets nextBucketIndex
     let newNextBucket = Set.insert node nextBucket
     _ <- writeBucket buckets nextBucketIndex newNextBucket
-    
+
     -- Update distance 
     S.write distances node newDistance
 
@@ -314,14 +310,14 @@ data Buckets = Buckets
 
 readBucket :: Buckets -> Int -> IO IntSet
 readBucket (Buckets _ bucketArray) index = do
-  let length = V.length bucketArray 
+  let length = V.length bucketArray
   let realIndex = index `mod` length
   bucket <- V.read bucketArray realIndex
   return bucket
 
 writeBucket :: Buckets -> Int -> IntSet -> IO ()
 writeBucket (Buckets _ bucketArray) index set = do
-  let length = V.length bucketArray 
+  let length = V.length bucketArray
   let realIndex = index `mod` length
   V.write bucketArray realIndex set
 

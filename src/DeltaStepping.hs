@@ -83,6 +83,11 @@ deltaStepping verbose graph delta source = do
         step verbose threadCount graph delta buckets distances
         loop
   loop
+  
+  print "!!!!!!!!!!!!!!!!!!!!!!!"
+  ndone <- allBucketsEmpty buckets
+  print ndone
+  print "!!!!!!!!!!!!!!!!!!!!!!!"
 
   printVerbose verbose "result" graph delta buckets distances
   -- Once the tentative distances are finalised, convert into an immutable array
@@ -250,7 +255,8 @@ relaxRequests
     -> IntMap Distance
     -> IO ()
 relaxRequests threadCount buckets distances delta req = do
-  forkThreads threadCount (\n -> relaxRequestsThread n threadCount buckets distances delta req)
+  --forkThreads threadCount (\n -> relaxRequestsThread n threadCount buckets distances delta req)
+ mapM_ (relax buckets distances delta) (Map.toList req)   
 
 relaxRequestsThread :: Int -> Int -> Buckets -> TentativeDistances -> Distance -> IntMap Distance -> IO ()
 relaxRequestsThread n threadCount buckets distances delta req = do

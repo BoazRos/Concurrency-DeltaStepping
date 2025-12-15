@@ -40,7 +40,6 @@ import qualified Data.IntSet                                        as Set
 import qualified Data.Vector.Mutable                                as V
 import qualified Data.Vector.Storable                               as S ( unsafeFreeze )
 import qualified Data.Vector.Storable.Mutable                       as S
-import qualified Control.Applicative as IntSet
 
 
 type Graph    = Gr String Distance  -- Graphs have nodes labelled with Strings and edges labelled with their distance
@@ -105,9 +104,9 @@ initialise
     -> IO (Buckets, TentativeDistances)
 initialise graph delta source = do
   let
-    (_, maxNode) = G.nodeRange graph
+    maxDistance = maximum (map (\(_, _, edge) -> edge) (G.labEdges graph))
     nodeCount   = G.noNodes graph
-    bucketCount = ceiling (fromIntegral maxNode + delta / delta)
+    bucketCount = ceiling (maxDistance + delta / delta)
 
   firstBucket <- newIORef 0
   bucketArr <- V.replicate bucketCount Set.empty
@@ -140,24 +139,28 @@ step
     -> IO ()
 step verbose threadCount graph delta buckets@(Buckets startBucketRef _) distances = do
   startBucket <- readIORef startBucketRef
-  let r = Set.empty
+  refR <- newIORef Set.empty
 
   let
-    loop' i r' = do
+    loop' i refR' = do
       printVerbose verbose "inner step" graph delta buckets distances -- Debug
       bucket <- readBucket buckets i
       req <- findRequests threadCount (<= delta) graph bucket distances   
-      let newR = Set.union r' (Map.keysSet req)
+      
+      r <- readIORef refR'
+      writeIORef refR' (Set.union r bucket)
       writeBucket buckets i Set.empty
       relaxRequests threadCount buckets distances delta req
 
       bucket' <- readBucket buckets i
-      unless (Set.null bucket') $ loop' i newR
+      unless (Set.null bucket') $ loop' i refR'
 
-  loop' startBucket r
-  req <- findRequests threadCount (>= delta) graph r distances
+  loop' startBucket refR
+  r <- readIORef refR
+  req <- findRequests threadCount (> delta) graph r distances
   relaxRequests threadCount buckets distances delta req
-  writeIORef startBucketRef (startBucket + 1)
+  nextBucket <- findNextBucket buckets
+  writeIORef startBucketRef nextBucket
 
 -- Once all buckets are empty, the tentative distances are finalised and the
 -- algorithm terminates.
@@ -170,16 +173,16 @@ allBucketsEmpty (Buckets _ bucketArr) = do
 -- least one non-empty bucket remaining.
 --
 
--- findNextBucket :: Buckets -> IO Int
--- findNextBucket (Buckets _ bucketArr) = do 
---   findNextBucket' bucketArr 0
+findNextBucket :: Buckets -> IO Int
+findNextBucket (Buckets _ bucketArr) = do 
+  findNextBucket' bucketArr 0
 
--- findNextBucket' :: V.IOVector IntSet -> Int -> IO Int
--- findNextBucket' vector i = do
---   bucket <- V.read vector i
---   if Set.null bucket 
---   then findNextBucket' vector (i+1)
---   else return i
+findNextBucket' :: V.IOVector IntSet -> Int -> IO Int
+findNextBucket' vector i = do
+  bucket <- V.read vector i
+  if Set.null bucket 
+  then findNextBucket' vector (i+1)
+  else return i
 
 -- Create requests of (node, distance) pairs that fulfil the given predicate
 --
@@ -193,8 +196,7 @@ findRequests
 findRequests threadCount p graph v' distances = do
   let dict = Map.empty
   dictMVar <- newMVar dict
-  --_ <- forkThreads threadCount (\n -> findRequestsThread n threadCount p graph v' distances dictMVar)
-  
+  --_ <- forkThreads threadCount (\n -> findRequestsThread n threadCount p graph v' distances dictMVar) 
   loop (Set.toList v') p graph distances dictMVar
   readMVar dictMVar
 

@@ -83,12 +83,6 @@ deltaStepping verbose graph delta source = do
         step verbose threadCount graph delta buckets distances
         loop
   loop
-  
-  print "!!!!!!!!!!!!!!!!!!!!!!!"
-  ndone <- allBucketsEmpty buckets
-  print ndone
-  print "!!!!!!!!!!!!!!!!!!!!!!!"
-
   printVerbose verbose "result" graph delta buckets distances
   -- Once the tentative distances are finalised, convert into an immutable array
   -- to prevent further updates. It is safe to use this "unsafe" function here
@@ -111,7 +105,7 @@ initialise graph delta source = do
   let
     maxDistance = maximum (map (\(_, _, edge) -> edge) (G.labEdges graph))
     nodeCount   = G.noNodes graph
-    bucketCount = ceiling (maxDistance + delta / delta)
+    bucketCount = ceiling ((maxDistance + delta) / delta)
 
   firstBucket <- newIORef 0
   bucketArr <- V.replicate bucketCount Set.empty
@@ -183,10 +177,12 @@ findNextBucket (Buckets _ bucketArr) = do
   findNextBucket' bucketArr 0
 
 findNextBucket' :: V.IOVector IntSet -> Int -> IO Int
-findNextBucket' vector i = do
+findNextBucket' vector i  = do
   bucket <- V.read vector i
   if Set.null bucket 
-  then findNextBucket' vector (i+1)
+  then do
+    let bucketArrLength = V.length vector
+    findNextBucket' vector (i + 1 `mod` bucketArrLength)
   else return i
 
 -- Create requests of (node, distance) pairs that fulfil the given predicate

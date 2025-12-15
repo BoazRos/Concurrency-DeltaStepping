@@ -111,7 +111,7 @@ initialise graph delta source = do
   let
     maxDistance = maximum (map (\(_, _, edge) -> edge) (G.labEdges graph))
     nodeCount   = G.noNodes graph
-    bucketCount = ceiling (maxDistance + delta / delta)
+    bucketCount = ceiling ((maxDistance + delta) / delta)
 
   firstBucket <- newIORef 0
   bucketArr <- V.replicate bucketCount Set.empty

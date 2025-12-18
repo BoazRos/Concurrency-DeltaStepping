@@ -165,17 +165,15 @@ step verbose threadCount graph delta buckets@(Buckets startBucketRef _) distance
     loop' i refR' = do
       printVerbose verbose "inner step" graph delta buckets distances -- Debug
 
-      bucket <- V.read (bucketArray buckets) i
+      bucket <- readBucket buckets i
       req <- findRequests threadCount (<= delta) graph bucket distances
 
       r <- readIORef refR'
       writeIORef refR' (Set.union r bucket)
-      V.write (bucketArray buckets) i Set.empty
-      -- print "!!!!!!!!!!!!!!!!!!!!!!!!"
-      -- print "step inner loop"
+      writeBucket buckets i Set.empty
       relaxRequests threadCount buckets distances delta req
 
-      bucket' <- V.read (bucketArray buckets) i
+      bucket' <- readBucket buckets i
       unless (Set.null bucket') $ loop' i refR'
 
   loop' startBucket refR
@@ -197,16 +195,17 @@ allBucketsEmpty (Buckets _ bucketArr) = do
 --
 
 findNextBucket :: Buckets -> IO Int
-findNextBucket (Buckets _ bucketArr) = do
-  findNextBucket' bucketArr 0
+findNextBucket b@(Buckets startRef _) = do
+  start <- readIORef startRef
+  findNextBucket' b start
 
-findNextBucket' :: V.IOVector IntSet -> Int -> IO Int
-findNextBucket' vector i  = do
-  bucket <- V.read vector i
+findNextBucket' :: Buckets -> Int -> IO Int
+findNextBucket' buckets@(Buckets _ bucketArr) i  = do
+  bucket <- readBucket buckets i
   if Set.null bucket
   then do
-    let bucketArrLength = V.length vector
-    findNextBucket' vector (i + 1 `mod` bucketArrLength)
+    let bucketArrLength = V.length bucketArr
+    findNextBucket' buckets (i + 1 `mod` bucketArrLength)
   else return i
 
 -- Create requests of (node, distance) pairs that fulfil the given predicate
@@ -307,16 +306,25 @@ relax buckets distances delta (node, newDistance) = do
 
     when (oldDistance /= infinity) $ do
       let prevBucketIndex = floor (oldDistance / delta)
-      prevBucket <-V.read (bucketArray buckets) prevBucketIndex
+      prevBucket <- readBucket buckets prevBucketIndex
       let newPrevBucket = Set.delete node prevBucket
-      _ <- V.write (bucketArray buckets) prevBucketIndex newPrevBucket
+      _ <- writeBucket buckets prevBucketIndex newPrevBucket
+      
+      let len = V.length (bucketArray buckets)
+      let jhgjv = floor (oldDistance / delta)
+      let prevBucketIndex = jhgjv `rem` len
+    -- debug prints
+      printf "%d %d %d %.5f %.5f \n" len prevBucketIndex jhgjv oldDistance delta
+      S.mapM_ (printf "%.5f ") distances
+      printf "\n"
+      
       return ()
 
     -- Put node in new bucket
     let nextBucketIndex = floor (newDistance / delta) `rem` len
-    nextBucket <- V.read (bucketArray buckets) nextBucketIndex
+    nextBucket <- readBucket buckets nextBucketIndex
     let newNextBucket = Set.insert node nextBucket
-    _ <- V.write (bucketArray buckets) nextBucketIndex newNextBucket
+    _ <- writeBucket buckets nextBucketIndex newNextBucket
 
     -- Update distance 
     S.write distances node newDistance
@@ -348,17 +356,17 @@ data Buckets = Buckets
   , bucketArray   :: {-# UNPACK #-} !(V.IOVector IntSet)   -- cyclic array of buckets
   }
 
--- readBucket :: Buckets -> Int -> IO IntSet
--- readBucket (Buckets _ bucketArray) index = do
---   let len = V.length bucketArray
---   let realIndex = index `rem` len
---   V.read bucketArray realIndex
+readBucket :: Buckets -> Int -> IO IntSet
+readBucket (Buckets _ bucketArray) index = do
+  let len = V.length bucketArray
+  let realIndex = index `rem` len
+  V.read bucketArray realIndex
 
--- writeBucket :: Buckets -> Int -> IntSet -> IO ()
--- writeBucket (Buckets _ bucketArray) index set = do
---   let length = V.length bucketArray
---   let realIndex = index `rem` length
---   V.write bucketArray realIndex set
+writeBucket :: Buckets -> Int -> IntSet -> IO ()
+writeBucket (Buckets _ bucketArray) index set = do
+  let length = V.length bucketArray
+  let realIndex = index `rem` length
+  V.write bucketArray realIndex set
 
 -- The initial tentative distance, or the distance to unreachable nodes
 

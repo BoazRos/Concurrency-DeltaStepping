@@ -227,12 +227,12 @@ loop :: [Node] -> (Distance -> Bool) ->  Graph -> TentativeDistances -> MVar(Int
 loop [] _ _ _ _ = return ()
 loop (node:nodes) p graph distances dictMVar = do
   let
-    n = G.lneighbors graph node
-    pn = filter (\(b, _) -> p b) n
+    n = G.out graph node
+    pn = filter (\(_, _, b) -> p b) n
   distance <- S.read distances node
 
   let
-    mn = map (\(b, node') -> (node', distance + b)) pn
+    mn = map (\(_, n2, b) -> (n2, distance + b)) pn
     dictmn = Map.fromList mn
 
   dict <- takeMVar dictMVar

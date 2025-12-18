@@ -69,6 +69,8 @@ deltaStepping
 deltaStepping verbose graph delta source = do
   threadCount <- getNumCapabilities             -- the number of (kernel) threads to use: the 'x' in '+RTS -Nx'
 
+  print (1 / infinity)
+
   -- Initialise the algorithm
   (buckets, distances)  <- initialise graph delta source
   printVerbose verbose "initialse" graph delta buckets distances
@@ -116,7 +118,14 @@ initialise graph delta source = do
     bucketCount = ceiling ((maxDistance + delta) / delta)
 
   firstBucket <- newIORef 0
+  distances <- S.replicate nodeCount infinity :: IO (S.MVector S.RealWorld Float)
+  
   bucketArr <- V.replicate bucketCount Set.empty
+  let buckets = Buckets { firstBucket = firstBucket, bucketArray = bucketArr }
+  
+  _ <- relax buckets distances delta (source, 0)
+  return (buckets, distances)
+  
   -- let isFirst i = if i==0 then Set.singleton 0
   --                         else Set.empty
   -- bucketArr <- V.generate bucketCount isFirst
@@ -124,13 +133,10 @@ initialise graph delta source = do
   --We need to add the source to the buckets, something like this?
   --V.write bucketArr source (Set.singleton 0)
 
-  let isSource i = if i == source then 0
-                                  else infinity
-  distances <- S.generate nodeCount isSource
+  -- let isSource i = if i == source then 0
+  --                                 else infinity
+  -- distances <- S.generate nodeCount isSource
 
-  let buckets = Buckets { firstBucket = firstBucket, bucketArray = bucketArr }
-
-  return (buckets, distances)
 
 -- Take a single step of the algorithm.
 -- That is, one iteration of the outer while loop.
@@ -292,16 +298,19 @@ relax buckets distances delta (node, newDistance) = do
   when (newDistance < oldDistance) $ do
     -- Remove node from old bucket 
     let len = V.length (bucketArray buckets)
-    let jhgjv = floor (oldDistance / delta)
-    let prevBucketIndex = jhgjv `rem` len
-    -- debug prints
+    -- let jhgjv = floor (oldDistance / delta)
+    -- let prevBucketIndex = jhgjv `rem` len
+    -- -- debug prints
     -- printf "%d %d %d %.5f %.5f \n" len prevBucketIndex jhgjv oldDistance delta
     -- S.mapM_ (printf "%.5f ") distances
     -- printf "\n"
 
-    prevBucket <- V.read (bucketArray buckets) prevBucketIndex
-    let newPrevBucket = Set.delete node prevBucket
-    _ <- V.write (bucketArray buckets) prevBucketIndex newPrevBucket
+    when (oldDistance /= infinity) $ do
+      let prevBucketIndex = floor (oldDistance / delta)
+      prevBucket <-V.read (bucketArray buckets) prevBucketIndex
+      let newPrevBucket = Set.delete node prevBucket
+      _ <- V.write (bucketArray buckets) prevBucketIndex newPrevBucket
+      return ()
 
     -- Put node in new bucket
     let nextBucketIndex = floor (newDistance / delta) `rem` len

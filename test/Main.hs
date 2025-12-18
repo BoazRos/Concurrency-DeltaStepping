@@ -30,8 +30,8 @@ main :: IO ()
 main = defaultMain
   [ localOption (NumThreads 1)                            -- run each test sequentially with many cores
   $ localOption (mkTimeout 60_000_000_000)                    -- timeout each test after 60 s (SHOULD BE 60_000_000, NOT 60_000_000_000)
-  $ localOption (HedgehogTestLimit (Just 10))           -- number of each test to run
-  $ localOption (HedgehogShrinkLimit (Just 1))          -- number of shrinks allowed while searching for minimal reproducible test case
+  $ localOption (HedgehogTestLimit (Just 1000))           -- number of each test to run
+  $ localOption (HedgehogShrinkLimit (Just 100))          -- number of shrinks allowed while searching for minimal reproducible test case
   $ localOption (HedgehogDiscardLimit (Just 1000))        -- maximum number of discard cases before a test fails
   $ testGroup "test"
       [ testProperty "sample1"   $ propSample sample1 3

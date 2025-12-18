@@ -211,8 +211,8 @@ findRequests
 findRequests threadCount p graph v' distances = do
   let dict = Map.empty
   dictMVar <- newMVar dict
-  --_ <- forkThreads threadCount (\n -> findRequestsThread n threadCount p graph v' distances dictMVar) 
-  loop (Set.toList v') p graph distances dictMVar
+  _ <- forkThreads threadCount (\n -> findRequestsThread n threadCount p graph v' distances dictMVar) 
+  --loop (Set.toList v') p graph distances dictMVar
   readMVar dictMVar
 
 findRequestsThread :: Int -> Int -> (Distance -> Bool) -> Graph -> IntSet -> TentativeDistances -> MVar(IntMap Distance) -> IO ()
@@ -221,7 +221,13 @@ findRequestsThread i ths p graph v' distances dictMVar = do
     work  = searchRangeSet v' i ths
     workl = Set.toList work
   loop workl p graph distances dictMVar
-  return ()
+  -- when (ths > 1) $ do 
+  --   print "!!!!!!!!!!!!!!!!!"
+  --   print "theads: " 
+  --   print ths
+  --   print "threadnumber: "
+  --   print i
+  --   print "!!!!!!!!!!!!!!!!!"
 
 loop :: [Node] -> (Distance -> Bool) ->  Graph -> TentativeDistances -> MVar(IntMap Distance) -> IO ()
 loop [] _ _ _ _ = return ()
@@ -252,7 +258,7 @@ searchRangeSet v' n ths =
       end   = begin + dev - 1 + if n < rest then 1 else 0
       l     = Set.toList v'
   in
-    Set.fromList (drop (begin - 1) (take end l))
+    Set.fromList (drop begin (take (end + 1) l))
 
 
 -- Execute requests for each of the given (node, distance) pairs
@@ -265,8 +271,8 @@ relaxRequests
     -> IntMap Distance
     -> IO ()
 relaxRequests threadCount buckets distances delta req = do
-  --forkThreads threadCount (\n -> relaxRequestsThread n threadCount buckets distances delta req)
- mapM_ (relax buckets distances delta) (Map.toList req)
+ forkThreads threadCount (\n -> relaxRequestsThread n threadCount buckets distances delta req)
+ --mapM_ (relax buckets distances delta) (Map.toList req)
 
 relaxRequestsThread :: Int -> Int -> Buckets -> TentativeDistances -> Distance -> IntMap Distance -> IO ()
 relaxRequestsThread n threadCount buckets distances delta req = do
@@ -322,7 +328,7 @@ searchRangeMap v' n ths =
       end   = begin + dev - 1 + if n < rest then 1 else 0
       l     = Map.toList v'
   in
-      Map.fromList (drop (begin - 1) (take end l))
+      Map.fromList (drop begin (take (end + 1) l))
 
 -- -----------------------------------------------------------------------------
 -- Starting framework

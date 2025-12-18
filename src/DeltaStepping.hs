@@ -68,9 +68,6 @@ deltaStepping
     -> IO (Vector Distance)
 deltaStepping verbose graph delta source = do
   threadCount <- getNumCapabilities             -- the number of (kernel) threads to use: the 'x' in '+RTS -Nx'
-
-  print (1 / infinity)
-
   -- Initialise the algorithm
   (buckets, distances)  <- initialise graph delta source
   printVerbose verbose "initialse" graph delta buckets distances
@@ -78,17 +75,11 @@ deltaStepping verbose graph delta source = do
   let
     -- The algorithm loops while there are still non-empty buckets
     loop = do
-      -- print "!!!!!!!!!!!!!!!!!!!!!!!!"
-      -- print "deltaStepping loop"
       done <- allBucketsEmpty buckets
       if done
       then do
-        -- print "!!!!!!!!!!!!!!!!!!!!!!!!"
-        -- print "done"
         return ()
       else do
-        -- print "!!!!!!!!!!!!!!!!!!!!!!!!"
-        -- print "NOT DONE"
         printVerbose verbose "result" graph delta buckets distances
         step verbose threadCount graph delta buckets distances
         loop
@@ -195,17 +186,17 @@ allBucketsEmpty (Buckets _ bucketArr) = do
 --
 
 findNextBucket :: Buckets -> IO Int
-findNextBucket b@(Buckets startRef _) = do
+findNextBucket buckets@(Buckets startRef _) = do
   start <- readIORef startRef
-  findNextBucket' b start
+  findNextBucket' buckets start
 
 findNextBucket' :: Buckets -> Int -> IO Int
-findNextBucket' buckets@(Buckets _ bucketArr) i  = do
+findNextBucket' buckets i  = do
   bucket <- readBucket buckets i
-  if Set.null bucket
+  allBucketsAreEmpty <- allBucketsEmpty buckets
+  if Set.null bucket && not allBucketsAreEmpty
   then do
-    let bucketArrLength = V.length bucketArr
-    findNextBucket' buckets (i + 1 `mod` bucketArrLength)
+    findNextBucket' buckets (i + 1) 
   else return i
 
 -- Create requests of (node, distance) pairs that fulfil the given predicate
@@ -314,9 +305,9 @@ relax buckets distances delta (node, newDistance) = do
       let jhgjv = floor (oldDistance / delta)
       let prevBucketIndex = jhgjv `rem` len
     -- debug prints
-      printf "%d %d %d %.5f %.5f \n" len prevBucketIndex jhgjv oldDistance delta
-      S.mapM_ (printf "%.5f ") distances
-      printf "\n"
+      -- printf "%d %d %d %.5f %.5f \n" len prevBucketIndex jhgjv oldDistance delta
+      -- S.mapM_ (printf "%.5f ") distances
+      -- printf "\n"
       
       return ()
 

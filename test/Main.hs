@@ -29,28 +29,28 @@ import GHC.Stack
 main :: IO ()
 main = defaultMain
   [ localOption (NumThreads 1)                            -- run each test sequentially with many cores
-  $ localOption (mkTimeout 60_000_000_000)                    -- timeout each test after 60 s (SHOULD BE 60_000_000, NOT 60_000_000_000)
+  $ localOption (mkTimeout 60_000_000)                    -- timeout each test after 60 s (SHOULD BE 60_000_000, NOT 60_000_000_000)
   $ localOption (HedgehogTestLimit (Just 1000))           -- number of each test to run
   $ localOption (HedgehogShrinkLimit (Just 100))          -- number of shrinks allowed while searching for minimal reproducible test case
   $ localOption (HedgehogDiscardLimit (Just 1000))        -- maximum number of discard cases before a test fails
   $ testGroup "test"
       [ testProperty "sample1"   $ propSample sample1 3
-      -- , testProperty "sample2"   $ propSample sample2 3
-      -- , testProperty "line"      $ propArbitrary (Gen.line (Range.linear 2 Gen._MAX_NODES) Gen.enumerated Gen.distance) 0.7
-      -- , testProperty "loop"      $ propArbitrary (Gen.loop (Range.linear 2 Gen._MAX_NODES) Gen.enumerated Gen.distance) 0.7
-      -- , testProperty "arbitrary" $ propArbitrary (Gen.arbitrary (Range.linear 1 Gen._MAX_NODES) (Range.linear 1 Gen._MAX_EDGES) Gen.enumerated Gen.distance) 0.7
-      -- , localOption (HedgehogTestLimit (Just 1))
-      -- $ testProperty "large"     $ propSample large 0.7  -- sanity check for the benchmarks
+      , testProperty "sample2"   $ propSample sample2 3
+      , testProperty "line"      $ propArbitrary (Gen.line (Range.linear 2 Gen._MAX_NODES) Gen.enumerated Gen.distance) 0.7
+      , testProperty "loop"      $ propArbitrary (Gen.loop (Range.linear 2 Gen._MAX_NODES) Gen.enumerated Gen.distance) 0.7
+      , testProperty "arbitrary" $ propArbitrary (Gen.arbitrary (Range.linear 1 Gen._MAX_NODES) (Range.linear 1 Gen._MAX_EDGES) Gen.enumerated Gen.distance) 0.7
+      , localOption (HedgehogTestLimit (Just 1))
+      $ testProperty "large"     $ propSample large 0.7  -- sanity check for the benchmarks
       ]
-  -- , localOption WallTime                                  -- benchmark using wall-time rather than CPU-time
-  -- $ localOption (NumThreads 1)                            -- run each test sequentially with many cores
-  -- $ localOption (mkTimeout 60_000_000)                    -- timeout each test after 60 s
-  -- $ bgroup "bench"
-  --     [                               bench "N1" $ nfAppIO (benchParallel large 0.7) 1
-  --     , bcompareWithin 0.4 0.8 "N1" $ bench "N2" $ nfAppIO (benchParallel large 0.7) 2
-  --     , bcompareWithin 0.2 0.6 "N1" $ bench "N4" $ nfAppIO (benchParallel large 0.7) 4
-  --     , bcompareWithin 0.1 0.5 "N1" $ bench "N8" $ nfAppIO (benchParallel large 0.7) 8
-  --     ]
+  , localOption WallTime                                  -- benchmark using wall-time rather than CPU-time
+  $ localOption (NumThreads 1)                            -- run each test sequentially with many cores
+  $ localOption (mkTimeout 60_000_000)                    -- timeout each test after 60 s
+  $ bgroup "bench"
+      [                               bench "N1" $ nfAppIO (benchParallel large 0.7) 1
+      , bcompareWithin 0.4 0.8 "N1" $ bench "N2" $ nfAppIO (benchParallel large 0.7) 2
+      , bcompareWithin 0.2 0.6 "N1" $ bench "N4" $ nfAppIO (benchParallel large 0.7) 4
+      , bcompareWithin 0.1 0.5 "N1" $ bench "N8" $ nfAppIO (benchParallel large 0.7) 8
+      ]
   ]
 
 propSample :: Graph -> Distance -> Property
@@ -73,7 +73,7 @@ propArbitrary graph delta = property $ do
 testSssp :: Graph -> Distance -> Node -> [Node] -> PropertyT IO ()
 testSssp graph delta src dst = do
   withFrozenCallStack $ ghciSuggestion graph delta src
-  sp  <- evalIO $ deltaStepping True graph delta src -- True for debug
+  sp  <- evalIO $ deltaStepping False graph delta src -- True for debug
   let actual   = map (\d -> let x = sp S.! d in if isInfinite x then Nothing else Just x) dst
       expected = map (\d -> G.spLength src d graph) dst
   actual ~~~ expected

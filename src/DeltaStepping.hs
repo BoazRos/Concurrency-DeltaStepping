@@ -266,8 +266,6 @@ relaxRequests
     -> IO ()
 relaxRequests threadCount buckets distances delta req = do
   --forkThreads threadCount (\n -> relaxRequestsThread n threadCount buckets distances delta req)
---  print "!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!"
---  print "relaxRequests"
  mapM_ (relax buckets distances delta) (Map.toList req)
 
 relaxRequestsThread :: Int -> Int -> Buckets -> TentativeDistances -> Distance -> IntMap Distance -> IO ()
@@ -286,24 +284,18 @@ relax :: Buckets
 relax buckets distances delta (node, newDistance) = do
   oldDistance <- S.read distances node
   when (newDistance < oldDistance) $ do
-    -- Remove node from old bucket 
     let len = V.length (bucketArray buckets)
-    -- let jhgjv = floor (oldDistance / delta)
-    -- let prevBucketIndex = jhgjv `rem` len
-    -- -- debug prints
-    -- printf "%d %d %d %.5f %.5f \n" len prevBucketIndex jhgjv oldDistance delta
-    -- S.mapM_ (printf "%.5f ") distances
-    -- printf "\n"
-
+ 
+    -- Remove node from old bucket 
     when (oldDistance /= infinity) $ do
       let prevBucketIndex = floor (oldDistance / delta)
       prevBucket <- readBucket buckets prevBucketIndex
       let newPrevBucket = Set.delete node prevBucket
       _ <- writeBucket buckets prevBucketIndex newPrevBucket
       
-      let len = V.length (bucketArray buckets)
-      let jhgjv = floor (oldDistance / delta)
-      let prevBucketIndex = jhgjv `rem` len
+      -- let len = V.length (bucketArray buckets)
+      -- let jhgjv = floor (oldDistance / delta)
+      -- let prevBucketIndex = jhgjv `rem` len
     -- debug prints
       -- printf "%d %d %d %.5f %.5f \n" len prevBucketIndex jhgjv oldDistance delta
       -- S.mapM_ (printf "%.5f ") distances

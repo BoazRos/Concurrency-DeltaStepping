@@ -209,13 +209,12 @@ findRequests
     -> TentativeDistances
     -> IO (IntMap Distance)
 findRequests threadCount p graph v' distances = do
-  let dict = Map.empty
-  dictMVar <- newMVar dict
+  let dictMVar = Map.empty
   _ <- forkThreads threadCount (\n -> findRequestsThread n threadCount p graph v' distances dictMVar) 
   --loop (Set.toList v') p graph distances dictMVar
-  readMVar dictMVar
+  return dictMVar
 
-findRequestsThread :: Int -> Int -> (Distance -> Bool) -> Graph -> IntSet -> TentativeDistances -> MVar(IntMap Distance) -> IO ()
+findRequestsThread :: Int -> Int -> (Distance -> Bool) -> Graph -> IntSet -> TentativeDistances -> IntMap (MVar Distance) -> IO ()
 findRequestsThread i ths p graph v' distances dictMVar = do
   let
     work  = searchRangeSet v' i ths
@@ -229,7 +228,7 @@ findRequestsThread i ths p graph v' distances dictMVar = do
   --   print i
   --   print "!!!!!!!!!!!!!!!!!"
 
-loop :: [Node] -> (Distance -> Bool) ->  Graph -> TentativeDistances -> MVar(IntMap Distance) -> IO ()
+loop :: [Node] -> (Distance -> Bool) ->  Graph -> TentativeDistances -> IntMap (MVar Distance) -> IO ()
 loop [] _ _ _ _ = return ()
 loop (node:nodes) p graph distances dictMVar = do
   let
@@ -238,14 +237,16 @@ loop (node:nodes) p graph distances dictMVar = do
   distance <- S.read distances node
 
   let
-    mn = map (\(_, n2, b) -> (n2, distance + b)) pn
+    mn = map f pn
+    f (_, n2, b) = (n2, distance + b)
     dictmn = Map.fromList mn
+    dict = fmap newMVar dictmn
 
-  dict <- takeMVar dictMVar
+  --dict <- takeMVar dictMVar
 
   let unitedDict = Map.unionWith min dictmn dict
 
-  putMVar dictMVar unitedDict
+  --putMVar dictMVar unitedDict
   loop nodes p graph distances dictMVar
 
 

@@ -221,14 +221,9 @@ findRequestsThread i ths p graph v' distances dictIORef = do
   let
     work  = searchRangeSet v' i ths
     workl = Set.toList work
+    _ = seq workl workl
   loop workl p graph distances dictIORef
-  -- when (ths > 1) $ do 
-  --   print "!!!!!!!!!!!!!!!!!"
-  --   print "theads: " 
-  --   print ths
-  --   print "threadnumber: "
-  --   print i
-  --   print "!!!!!!!!!!!!!!!!!"
+
 
 loop :: [Node] -> (Distance -> Bool) ->  Graph -> TentativeDistances -> IORef(IntMap Distance) -> IO ()
 loop [] _ _ _ _ = return ()
@@ -242,15 +237,13 @@ loop (node:nodes) p graph distances dictIORef = do
     mn = map (\(_, n2, b) -> (n2, distance + b)) pn
     dictmn = Map.fromList mn
 
-
   dict <- readIORef dictIORef
 
-
   let unitedDict = Map.unionWith min dictmn dict
+  let _ = seq unitedDict unitedDict
 
   writeIORef dictIORef unitedDict
   loop nodes p graph distances dictIORef
-
 
 searchRangeSet :: IntSet -> Int -> Int -> IntSet
 searchRangeSet v' n ths =
@@ -263,7 +256,6 @@ searchRangeSet v' n ths =
   in
     Set.fromList (drop begin (take (end + 1) l))
 
-
 -- Execute requests for each of the given (node, distance) pairs
 --
 relaxRequests
@@ -275,11 +267,11 @@ relaxRequests
     -> IO ()
 relaxRequests threadCount buckets distances delta req = do
  forkThreads threadCount (\n -> relaxRequestsThread n threadCount buckets distances delta req)
- --mapM_ (relax buckets distances delta) (Map.toList req)
 
 relaxRequestsThread :: Int -> Int -> Buckets -> TentativeDistances -> Distance -> IntMap Distance -> IO ()
 relaxRequestsThread n threadCount buckets distances delta req = do
   let work = Map.toList (searchRangeMap req n threadCount)
+      _ = seq work work
   mapM_ (relax buckets distances delta) work
 
 -- Execute a single relaxation, moving the given node to the appropriate bucket
@@ -300,16 +292,7 @@ relax buckets distances delta (node, newDistance) = do
       let prevBucketIndex = floor (oldDistance / delta)
       prevBucket <- readBucket buckets prevBucketIndex
       let newPrevBucket = Set.delete node prevBucket
-      _ <- writeBucket buckets prevBucketIndex newPrevBucket
-      
-      -- let len = V.length (bucketArray buckets)
-      -- let jhgjv = floor (oldDistance / delta)
-      -- let prevBucketIndex = jhgjv `rem` len
-    -- debug prints
-      -- printf "%d %d %d %.5f %.5f \n" len prevBucketIndex jhgjv oldDistance delta
-      -- S.mapM_ (printf "%.5f ") distances
-      -- printf "\n"
-      
+      _ <- writeBucket buckets prevBucketIndex newPrevBucket      
       return ()
 
     -- Put node in new bucket

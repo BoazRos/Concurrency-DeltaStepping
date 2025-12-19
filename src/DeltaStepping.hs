@@ -1,4 +1,6 @@
 {-# LANGUAGE RecordWildCards  #-}
+{-# LANGUAGE BangPatterns #-}
+
 --
 -- INFOB3CC Concurrency
 -- Practical 2: Single Source Shortest Path
@@ -240,10 +242,21 @@ loop (node:nodes) p graph distances dictIORef = do
   dict <- readIORef dictIORef
 
   let unitedDict = Map.unionWith min dictmn dict
-  let _ = seq unitedDict unitedDict
+  unitedDict `seq` writeIORef dictIORef unitedDict
 
   writeIORef dictIORef unitedDict
   loop nodes p graph distances dictIORef
+
+-- searchRangeSet :: IntSet -> Int -> Int -> IntSet
+-- searchRangeSet v' n ths =
+--   let s     = Set.size v'
+--       dev   = s `div` ths
+--       rest  = s `mod` ths
+--       begin = n * dev + min n rest
+--       end   = begin + dev - 1 + if n < rest then 1 else 0
+--       l     = Set.toList v'
+--   in
+--     Set.fromList (drop begin (take (end + 1) l))
 
 searchRangeSet :: IntSet -> Int -> Int -> IntSet
 searchRangeSet v' n ths =
@@ -251,10 +264,10 @@ searchRangeSet v' n ths =
       dev   = s `div` ths
       rest  = s `mod` ths
       begin = n * dev + min n rest
-      end   = begin + dev - 1 + if n < rest then 1 else 0
-      l     = Set.toList v'
-  in
-    Set.fromList (drop begin (take (end + 1) l))
+      len   = dev + if n < rest then 1 else 0
+      l     = Set.toAscList v'
+      slice = take len . drop begin $ l
+  in  slice `seq` Set.fromList slice
 
 -- Execute requests for each of the given (node, distance) pairs
 --
@@ -298,12 +311,23 @@ relax buckets distances delta (node, newDistance) = do
     -- Put node in new bucket
     let nextBucketIndex = floor (newDistance / delta) `rem` len
     nextBucket <- readBucket buckets nextBucketIndex
-    let newNextBucket = Set.insert node nextBucket
+    let !newNextBucket = Set.insert node nextBucket
     _ <- writeBucket buckets nextBucketIndex newNextBucket
 
     -- Update distance 
     S.write distances node newDistance
 
+
+-- searchRangeMap :: IntMap a -> Int -> Int -> IntMap a
+-- searchRangeMap v' n ths =
+--   let s     = Map.size v'
+--       dev   = s `div` ths
+--       rest  = s `mod` ths
+--       begin = n * dev + min n rest
+--       end   = begin + dev - 1 + if n < rest then 1 else 0
+--       l     = Map.toList v'
+--   in
+--       Map.fromList (drop begin (take (end + 1) l))
 
 searchRangeMap :: IntMap a -> Int -> Int -> IntMap a
 searchRangeMap v' n ths =
@@ -311,10 +335,10 @@ searchRangeMap v' n ths =
       dev   = s `div` ths
       rest  = s `mod` ths
       begin = n * dev + min n rest
-      end   = begin + dev - 1 + if n < rest then 1 else 0
+      len   = dev + if n < rest then 1 else 0
       l     = Map.toList v'
-  in
-      Map.fromList (drop begin (take (end + 1) l))
+      slice = take len . drop begin $ l
+  in slice `seq` Map.fromList slice
 
 -- -----------------------------------------------------------------------------
 -- Starting framework

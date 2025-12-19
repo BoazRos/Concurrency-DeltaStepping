@@ -28,7 +28,7 @@ import GHC.Stack
 
 main :: IO ()
 main = defaultMain
-  [ localOption (NumThreads 1)                            -- run each test sequentially with many cores
+  [ localOption (NumThreads 8)                            -- run each test sequentially with many cores
   $ localOption (mkTimeout 60_000_000_000)                    -- timeout each test after 60 s (SHOULD BE 60_000_000, NOT 60_000_000_000)
   $ localOption (HedgehogTestLimit (Just 1000))           -- number of each test to run
   $ localOption (HedgehogShrinkLimit (Just 100))          -- number of shrinks allowed while searching for minimal reproducible test case

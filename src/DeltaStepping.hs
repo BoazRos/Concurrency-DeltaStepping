@@ -355,7 +355,8 @@ writeBucket :: Buckets -> Int -> IntSet -> IO ()
 writeBucket (Buckets _ bucketArray) index set = do
   let length = V.length bucketArray
   let realIndex = index `rem` length
-  V.write bucketArray realIndex set
+  --V.write bucketArray realIndex set
+  atomicModifyIOVector bucketArray realIndex (const (set, ()))
 
 -- The initial tentative distance, or the distance to unreachable nodes
 

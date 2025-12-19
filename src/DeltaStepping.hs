@@ -40,6 +40,7 @@ import qualified Data.IntSet                                        as Set
 import qualified Data.Vector.Mutable                                as V
 import qualified Data.Vector.Storable                               as S ( unsafeFreeze )
 import qualified Data.Vector.Storable.Mutable                       as S
+import GHC.IOArray (writeIOArray)
 --import qualified Data.Graph.Inductive.Internal.Heap as Set
 
 
@@ -210,17 +211,17 @@ findRequests
     -> IO (IntMap Distance)
 findRequests threadCount p graph v' distances = do
   let dict = Map.empty
-  dictMVar <- newMVar dict
-  _ <- forkThreads threadCount (\n -> findRequestsThread n threadCount p graph v' distances dictMVar) 
+  dictIORef <- newIORef dict
+  _ <- forkThreads threadCount (\n -> findRequestsThread n threadCount p graph v' distances dictIORef) 
   --loop (Set.toList v') p graph distances dictMVar
-  readMVar dictMVar
+  readIORef dictIORef
 
-findRequestsThread :: Int -> Int -> (Distance -> Bool) -> Graph -> IntSet -> TentativeDistances -> MVar(IntMap Distance) -> IO ()
-findRequestsThread i ths p graph v' distances dictMVar = do
+findRequestsThread :: Int -> Int -> (Distance -> Bool) -> Graph -> IntSet -> TentativeDistances -> IORef(IntMap Distance) -> IO ()
+findRequestsThread i ths p graph v' distances dictIORef = do
   let
     work  = searchRangeSet v' i ths
     workl = Set.toList work
-  loop workl p graph distances dictMVar
+  loop workl p graph distances dictIORef
   -- when (ths > 1) $ do 
   --   print "!!!!!!!!!!!!!!!!!"
   --   print "theads: " 
@@ -229,9 +230,9 @@ findRequestsThread i ths p graph v' distances dictMVar = do
   --   print i
   --   print "!!!!!!!!!!!!!!!!!"
 
-loop :: [Node] -> (Distance -> Bool) ->  Graph -> TentativeDistances -> MVar(IntMap Distance) -> IO ()
+loop :: [Node] -> (Distance -> Bool) ->  Graph -> TentativeDistances -> IORef(IntMap Distance) -> IO ()
 loop [] _ _ _ _ = return ()
-loop (node:nodes) p graph distances dictMVar = do
+loop (node:nodes) p graph distances dictIORef = do
   let
     n = G.out graph node
     pn = filter (\(_, _, b) -> p b) n
@@ -241,12 +242,14 @@ loop (node:nodes) p graph distances dictMVar = do
     mn = map (\(_, n2, b) -> (n2, distance + b)) pn
     dictmn = Map.fromList mn
 
-  dict <- takeMVar dictMVar
+
+  dict <- readIORef dictIORef
+
 
   let unitedDict = Map.unionWith min dictmn dict
 
-  putMVar dictMVar unitedDict
-  loop nodes p graph distances dictMVar
+  writeIORef dictIORef unitedDict
+  loop nodes p graph distances dictIORef
 
 
 searchRangeSet :: IntSet -> Int -> Int -> IntSet
